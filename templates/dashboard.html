@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% block title %}Dashboard | Smart Inventory{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h2 class="fw-bold mb-1">Performance &amp; Inventory Dashboard</h2>
+        <p class="text-muted mb-0">Real-time database metrics, cache hit rates, and measured query benchmarks</p>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+        <span class="badge {% if cache_status == 'HIT' %}bg-success{% else %}bg-warning text-dark{% endif %} px-3 py-2">
+            Dashboard Cache: {{ cache_status }}
+        </span>
+        <button id="runBenchmarkBtn" class="btn btn-primary">
+            <i class="bi bi-play-fill me-1"></i>Run Live Benchmark
+        </button>
+    </div>
+</div>
+
+<!-- Entity KPI Row -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card kpi-card p-3">
+            <small class="text-muted text-uppercase fw-semibold">Total Products</small>
+            <h3 class="fw-bold mt-1 mb-0">{{ stats.total_products }}</h3>
+            <small class="text-danger">{{ stats.low_stock_count }} low stock</small>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card kpi-card p-3">
+            <small class="text-muted text-uppercase fw-semibold">Total Orders</small>
+            <h3 class="fw-bold mt-1 mb-0">{{ stats.total_orders }}</h3>
+            <small class="text-muted">Indexed by status &amp; date</small>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card kpi-card p-3">
+            <small class="text-muted text-uppercase fw-semibold">Total Customers</small>
+            <h3 class="fw-bold mt-1 mb-0">{{ stats.total_customers }}</h3>
+            <small class="text-muted">Unique email index</small>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card kpi-card p-3">
+            <small class="text-muted text-uppercase fw-semibold">Total Categories</small>
+            <h3 class="fw-bold mt-1 mb-0">{{ stats.total_categories }}</h3>
+            <small class="text-muted">{{ stats.total_inventory_units }} total stock units</small>
+        </div>
+    </div>
+</div>
+
+<!-- Performance KPI Row -->
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="card kpi-card p-3 border-start border-primary border-4">
+            <small class="text-muted text-uppercase fw-semibold">Avg DB Query Count / Req</small>
+            <h3 class="fw-bold mt-1 mb-0">{{ request_metrics.avg_query_count }}</h3>
+            <small class="text-muted">Last request: {{ request_metrics.last_query_count }} queries</small>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card kpi-card p-3 border-start border-info border-4">
+            <small class="text-muted text-uppercase fw-semibold">Avg Response Time</small>
+            <h3 class="fw-bold mt-1 mb-0">{{ request_metrics.avg_response_time_ms }} ms</h3>
+            <small class="text-muted">Across {{ request_metrics.total_requests }} measured requests</small>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card kpi-card p-3 border-start border-success border-4">
+            <small class="text-muted text-uppercase fw-semibold">Cache Hit / Miss Stats</small>
+            <h3 class="fw-bold mt-1 mb-0">{{ cache_metrics.hit_rate_pct }}% Hit Rate</h3>
+            <small class="text-muted">{{ cache_metrics.hits }} hits / {{ cache_metrics.misses }} misses</small>
+        </div>
+    </div>
+</div>
+
+<!-- Charts Row -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="card p-4">
+            <h5 class="fw-bold mb-3">Query Count Comparison (Unoptimized vs Optimized)</h5>
+            <canvas id="queryCountChart" height="160"></canvas>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card p-4">
+            <h5 class="fw-bold mb-3">Execution Time Comparison (ms)</h5>
+            <canvas id="execTimeChart" height="160"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Benchmarks Table -->
+<div class="card p-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0">Measured Benchmark Runs</h5>
+        <a href="{% url 'performance-monitoring' %}" class="btn btn-sm btn-outline-primary">View Full Monitor</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0" id="benchmarkTable">
+            <thead class="table-light">
+                <tr>
+                    <th>Benchmark</th>
+                    <th>Unoptimized Queries</th>
+                    <th>Optimized Queries</th>
+                    <th>Unoptimized Time (ms)</th>
+                    <th>Optimized Time (ms)</th>
+                    <th>Speedup</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for b in recent_benchmarks %}
+                <tr>
+                    <td class="fw-medium">{{ b.name }}</td>
+                    <td><span class="badge bg-danger">{{ b.unoptimized_queries }}</span></td>
+                    <td><span class="badge bg-success">{{ b.optimized_queries }}</span></td>
+                    <td>{{ b.unoptimized_time_ms }} ms</td>
+                    <td>{{ b.optimized_time_ms }} ms</td>
+                    <td><span class="fw-bold text-primary">{{ b.speedup_factor }}x</span></td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center text-muted py-4">
+                        No benchmark runs recorded yet. Click <strong>Run Live Benchmark</strong> above to measure real database performance.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const initialBenchmarks = [
+    {% for b in recent_benchmarks %}
+    {
+        name: "{{ b.name|escapejs }}",
+        unoptQ: {{ b.unoptimized_queries }},
+        optQ: {{ b.optimized_queries }},
+        unoptMs: {{ b.unoptimized_time_ms }},
+        optMs: {{ b.optimized_time_ms }}
+    },
+    {% endfor %}
+];
+
+const qCtx = document.getElementById("queryCountChart").getContext("2d");
+const tCtx = document.getElementById("execTimeChart").getContext("2d");
+
+let queryChart = new Chart(qCtx, {
+    type: "bar",
+    data: {
+        labels: initialBenchmarks.map(b => b.name.split(":")[0]),
+        datasets: [
+            { label: "Unoptimized Queries", data: initialBenchmarks.map(b => b.unoptQ), backgroundColor: "#dc3545" },
+            { label: "Optimized Queries", data: initialBenchmarks.map(b => b.optQ), backgroundColor: "#198754" }
+        ]
+    },
+    options: { responsive: true, scales: { y: { beginAtZero: true } } }
+});
+
+let timeChart = new Chart(tCtx, {
+    type: "bar",
+    data: {
+        labels: initialBenchmarks.map(b => b.name.split(":")[0]),
+        datasets: [
+            { label: "Unoptimized (ms)", data: initialBenchmarks.map(b => b.unoptMs), backgroundColor: "#fd7e14" },
+            { label: "Optimized (ms)", data: initialBenchmarks.map(b => b.optMs), backgroundColor: "#0d6efd" }
+        ]
+    },
+    options: { responsive: true, scales: { y: { beginAtZero: true } } }
+});
+
+document.getElementById("runBenchmarkBtn").addEventListener("click", async () => {
+    const btn = document.getElementById("runBenchmarkBtn");
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Running...';
+    try {
+        const res = await fetch("/api/performance/run-benchmark/", { method: "POST" });
+        if (res.ok) {
+            window.location.reload();
+        }
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-play-fill me-1"></i>Run Live Benchmark';
+    }
+});
+</script>
+{% endblock %}

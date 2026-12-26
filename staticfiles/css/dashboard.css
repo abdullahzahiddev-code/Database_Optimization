@@ -1,0 +1,55 @@
+:root {
+    --sidebar-bg: #111827;
+    --sidebar-active: #2563eb;
+    --page-bg: #f3f4f6;
+}
+
+body {
+    background-color: var(--page-bg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.sidebar {
+    min-height: 100vh;
+    background-color: var(--sidebar-bg);
+    color: #e5e7eb;
+}
+
+.sidebar .nav-link {
+    color: #9ca3af;
+    border-radius: 0.5rem;
+    padding: 0.6rem 0.9rem;
+    margin-bottom: 0.25rem;
+    font-weight: 500;
+}
+
+.sidebar .nav-link:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+}
+
+.sidebar .nav-link.active {
+    background-color: var(--sidebar-active);
+    color: #ffffff;
+}
+
+.kpi-card {
+    border: none;
+    border-radius: 0.75rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.card {
+    border: none;
+    border-radius: 0.75rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+pre.sql-box {
+    background-color: #1e293b;
+    color: #e2e8f0;
+    padding: 0.85rem;
+    border-radius: 0.5rem;
+    font-size: 0.82rem;
+    overflow-x: auto;
+}

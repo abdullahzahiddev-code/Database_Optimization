@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Query Optimization Demo | Smart Inventory{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h2 class="fw-bold mb-1">Query Optimization Demonstration</h2>
+    <p class="text-muted mb-0">
+        Live side-by-side comparison against {{ total_products }} products, {{ total_orders }} orders, and {{ total_customers }} customers.
+    </p>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-md-6">
+        <div class="card p-4 border-top border-danger border-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="fw-bold text-danger mb-0">Unoptimized Query (N+1 Problem)</h5>
+                <button class="btn btn-outline-danger btn-sm" id="runSlowBtn">Run Slow API</button>
+            </div>
+            <pre class="sql-box">products = Product.objects.all()[:100]
+for p in products:
+    _ = p.category.name  # +1 query per row
+    _ = p.stock.quantity # +1 query per row</pre>
+            <div id="slowResult" class="mt-2 small text-muted">Click "Run Slow API" to measure <code>/api/performance/slow-query/</code>.</div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card p-4 border-top border-success border-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="fw-bold text-success mb-0">Optimized Query (select_related + only)</h5>
+                <button class="btn btn-success btn-sm" id="runOptBtn">Run Optimized API</button>
+            </div>
+            <pre class="sql-box">Product.objects
+    .select_related("category", "stock")
+    .only("id", "sku", "name", "price",
+          "category__name", "stock__quantity")[:100]</pre>
+            <div id="optResult" class="mt-2 small text-muted">Click "Run Optimized API" to measure <code>/api/performance/optimized-query/</code>.</div>
+        </div>
+    </div>
+</div>
+
+<div class="card p-4 mb-4">
+    <h5 class="fw-bold mb-3">Uncached vs Cached API Request Comparison</h5>
+    <div class="d-flex gap-2 mb-3">
+        <button class="btn btn-outline-warning btn-sm" id="runUncachedBtn">Call Uncached (nocache=1)</button>
+        <button class="btn btn-outline-success btn-sm" id="runCachedBtn">Call Cached (/api/dashboard/stats/)</button>
+    </div>
+    <div id="cacheCompareResult" class="small text-muted">Click either button to inspect <code>X-Cache-Status</code>, <code>X-Query-Count</code>, and <code>X-Response-Time-Ms</code> headers.</div>
+</div>
+
+<div class="card p-4">
+    <h5 class="fw-bold mb-3">Indexing &amp; Debug Toolbar SQL Panel Guide</h5>
+    <ul class="mb-0">
+        <li><strong>What is Indexing?</strong> B-tree data structures maintained by the database engine to locate rows in $O(\log N)$ time instead of scanning all $N$ rows sequentially.</li>
+        <li><strong>Indexed Columns in this Project:</strong> <code>Product.name</code>, <code>Product.sku</code> (unique), <code>(category, is_active)</code>, <code>-created_at</code>, <code>Order.status</code>, <code>(status, -created_at)</code>, <code>Customer.email</code> (unique).</li>
+        <li><strong>When NOT to Index:</strong> Low-cardinality boolean flags alone, rarely queried text blobs (<code>description</code>, <code>notes</code>), or write-heavy tables where index maintenance outweighs read gains.</li>
+        <li><strong>Using Django Debug Toolbar:</strong> In <code>DEBUG=True</code>, open the right-hand toolbar &rarr; <strong>SQL</strong> panel to inspect every query, execution time (ms), duplicate/similar query counts, and stack traces.</li>
+    </ul>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function callPerfApi(url, targetId, badgeClass) {
+    const el = document.getElementById(targetId);
+    el.innerHTML = "Measuring...";
+    const t0 = performance.now();
+    const res = await fetch(url);
+    const data = await res.json();
+    const roundTrip = (performance.now() - t0).toFixed(2);
+    el.innerHTML = `
+        <div class="alert alert-light border mb-0">
+            <div><strong>SQL Queries:</strong> <span class="badge ${badgeClass}">${data.query_count}</span></div>
+            <div><strong>DB Execution Time:</strong> ${data.execution_time_ms} ms</div>
+            <div><strong>HTTP Round-Trip:</strong> ${roundTrip} ms</div>
+            <div><strong>Rows Returned:</strong> ${data.row_count}</div>
+        </div>`;
+}
+
+document.getElementById("runSlowBtn").addEventListener("click", () =>
+    callPerfApi("/api/performance/slow-query/", "slowResult", "bg-danger"));
+document.getElementById("runOptBtn").addEventListener("click", () =>
+    callPerfApi("/api/performance/optimized-query/", "optResult", "bg-success"));
+
+async function callStatsCache(nocache) {
+    const url = nocache ? "/api/dashboard/stats/?nocache=1" : "/api/dashboard/stats/";
+    const res = await fetch(url);
+    const cacheStatus = res.headers.get("X-Cache-Status") || "N/A";
+    const qCount = res.headers.get("X-Query-Count") || "N/A";
+    const respMs = res.headers.get("X-Response-Time-Ms") || "N/A";
+    document.getElementById("cacheCompareResult").innerHTML = `
+        <div class="alert alert-light border mb-0">
+            <strong>Endpoint:</strong> <code>${url}</code> |
+            <strong>X-Cache-Status:</strong> <span class="badge ${cacheStatus === 'HIT' ? 'bg-success' : 'bg-warning text-dark'}">${cacheStatus}</span> |
+            <strong>X-Query-Count:</strong> ${qCount} |
+            <strong>X-Response-Time-Ms:</strong> ${respMs} ms
+        </div>`;
+}
+
+document.getElementById("runUncachedBtn").addEventListener("click", () => callStatsCache(true));
+document.getElementById("runCachedBtn").addEventListener("click", () => callStatsCache(false));
+</script>
+{% endblock %}
